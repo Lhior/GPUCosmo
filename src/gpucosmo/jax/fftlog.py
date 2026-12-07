@@ -390,6 +390,121 @@ def w_theta_nn_fftlog_jax(
     )
 
 
+@lru_cache(maxsize=4)
+def _gg_fftlog_tables(mu: int) -> FFTLogTables:
+    """FFTLog static tables for cosmic shear: μ=0 (ξ+, CCL ``GG+``) or μ=4 (ξ−, CCL ``GG-``)."""
+    if mu not in (0, 4):
+        raise ValueError(f"cosmic-shear FFTLog order must be 0 (xi+) or 4 (xi-), got {mu}")
+    params = ccl_spline_params()
+    grid, u, l_val, k_val = _fftlog_static_tables(
+        int(params["N_ELL_CORR"]),
+        float(params["ELL_MIN_CORR"]),
+        float(params["ELL_MAX_CORR"]),
+        mu=float(mu),
+    )
+    return FFTLogTables(
+        ell_grid=jnp.asarray(grid, dtype=float),
+        u_coeff=jnp.asarray(u, dtype=jnp.complex128),
+        L=float(l_val),
+        kcrc=float(k_val),
+    )
+
+
+def xi_gg_fftlog_numpy(
+    ell: np.ndarray,
+    cell: np.ndarray,
+    theta_deg: np.ndarray,
+    *,
+    minus: bool = False,
+) -> np.ndarray:
+    """ξ+ (``minus=False``, J0) or ξ− (``minus=True``, J4) from C_ℓ^{EE} (CCL ``GG+`` / ``GG-`` FFTLog)."""
+    mu = 4 if minus else 0
+    params = ccl_spline_params()
+    ell_grid, _, _, _ = _fftlog_static_tables(
+        int(params["N_ELL_CORR"]),
+        float(params["ELL_MIN_CORR"]),
+        float(params["ELL_MAX_CORR"]),
+        mu=float(mu),
+    )
+    return tracer_corr_fftlog_ng_numpy(ell, cell, theta_deg, ell_grid, mu=float(mu))
+
+
+def tracer_corr_fftlog_gg_jax(
+    cell: jnp.ndarray,
+    ell: jnp.ndarray,
+    theta_deg: jnp.ndarray,
+    ell_grid: jnp.ndarray,
+    u_coeff: jnp.ndarray,
+    L: float,
+    kcrc: float,
+    *,
+    mu: float,
+) -> jnp.ndarray:
+    """Full CCL GG± FFTLog pipeline in JAX (u-coefficients precomputed at ``mu``)."""
+    cell_grid = resample_cell_to_fftlog_jax(ell, cell, ell_grid)
+    th_arr, xi_arr = _fht_xi2d_jax(ell_grid, cell_grid, u_coeff, L, kcrc, mu=mu)
+    return ccl_f1d_eval_jax(
+        th_arr,
+        xi_arr,
+        jnp.deg2rad(theta_deg),
+        extrap_lo="const",
+        extrap_hi="const",
+        y0=xi_arr[0],
+        yf=0.0,
+    )
+
+
+def xi_gg_fftlog_jax(
+    ell: jnp.ndarray,
+    cell: jnp.ndarray,
+    theta_deg: jnp.ndarray,
+    *,
+    minus: bool = False,
+) -> jnp.ndarray:
+    """JAX ξ+ / ξ− Hankel transform (jit-, vmap- and grad-compatible in ``cell``)."""
+    mu = 4 if minus else 0
+    t = _gg_fftlog_tables(mu)
+    return tracer_corr_fftlog_gg_jax(
+        jnp.asarray(cell, dtype=float),
+        jnp.asarray(ell, dtype=float),
+        jnp.asarray(theta_deg, dtype=float),
+        t.ell_grid,
+        t.u_coeff,
+        t.L,
+        t.kcrc,
+        mu=float(mu),
+    )
+
+
+class GGFFTLogTransform:
+    """Pre-bound ell/theta grids for cosmic-shear ξ± FFTLog transforms."""
+
+    def __init__(self, ell: np.ndarray, theta_deg: np.ndarray):
+        self.ell = np.asarray(ell, dtype=float)
+        self.theta_deg = np.asarray(theta_deg, dtype=float)
+        self._t = {mu: _gg_fftlog_tables(mu) for mu in (0, 4)}
+
+    def xi_numpy(self, cell: np.ndarray, *, minus: bool = False) -> np.ndarray:
+        return xi_gg_fftlog_numpy(self.ell, cell, self.theta_deg, minus=minus)
+
+    def xi_jax(self, cell, *, minus: bool = False) -> jnp.ndarray:
+        mu = 4 if minus else 0
+        t = self._t[mu]
+        return tracer_corr_fftlog_gg_jax(
+            jnp.asarray(cell, dtype=float),
+            jnp.asarray(self.ell, dtype=float),
+            jnp.asarray(self.theta_deg, dtype=float),
+            t.ell_grid,
+            t.u_coeff,
+            t.L,
+            t.kcrc,
+            mu=float(mu),
+        )
+
+    def xi_pm_jax(self, cell) -> tuple[jnp.ndarray, jnp.ndarray]:
+        return self.xi_jax(cell, minus=False), self.xi_jax(cell, minus=True)
+
+
 class NNFFTLogTransform:
     """Pre-bound ell/theta grids for NN (wθ) FFTLog transforms."""
 
@@ -593,12 +708,16 @@ gamma_t_ng_fftlog_native_jax = tracer_corr_fftlog_ng_jax
 
 __all__ = [
     "FFTLogTables",
+    "GGFFTLogTransform",
     "NGFFTLogTransform",
     "_legacy_fftlog",
     "_legacy_ng_response",
     "_use_ccl_fftlog_callback",
     "_use_native_fftlog_hankel",
     "fht_xi2d_numpy",
+    "tracer_corr_fftlog_gg_jax",
+    "xi_gg_fftlog_jax",
+    "xi_gg_fftlog_numpy",
     "gamma_t_ng_fftlog_ccl_numpy",
     "gamma_t_ng_fftlog_jax",
     "gamma_t_ng_fftlog_native_jax",

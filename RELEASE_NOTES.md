@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- **Cosmic-shear ξ± in `gpucosmo.jax.ccl.correlation`**: `type='GG+'` (ξ+, J0) and `type='GG-'`
+  (ξ−, J4) from the E-mode C_ℓ, the JAX port of CCL's FFTLog at Bessel orders 0 and 4
+  (`xi_gg_fftlog_jax`, NumPy reference `xi_gg_fftlog_numpy`, pre-bound `GGFFTLogTransform` with
+  `xi_pm_jax`). jit / vmap / grad in C_ℓ. Against `pyccl.correlation(type='GG±')`: NumPy 1e-6,
+  JAX ~1e-4 (the JAX C_ℓ resampling spline, as for NN and NG). B-modes are not included.
+
 ## 0.2.0 — research preview (2026-11-03)
 
 Every Gaussian likelihood of the DESI DR2 + CMB + SN demo is now projected onto the DALI
