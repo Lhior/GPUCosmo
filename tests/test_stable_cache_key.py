@@ -21,11 +21,13 @@ def test_accelerator_component_is_deterministic():
     from gpucosmo.pipeline import stable_cache_key
 
     assert stable_cache_key() and stable_cache_key()  # idempotent
-    devs = np.array(jax.devices())
-    h1, h2 = hashlib.sha256(), hashlib.sha256()
-    cache_key._hash_accelerator_config(h1, devs)
-    cache_key._hash_accelerator_config(h2, devs)
-    assert h1.hexdigest() == h2.hexdigest()
+    # JAX passes an ndarray up to 0.12.1 and a DeviceList (iterable, no ``.flat``) from 0.12.2
+    digests = set()
+    for devs in (np.array(jax.devices()), jax.devices(), jax.devices()):
+        h = hashlib.sha256()
+        cache_key._hash_accelerator_config(h, devs)
+        digests.add(h.hexdigest())
+    assert len(digests) == 1
 
 
 @pytest.mark.slow

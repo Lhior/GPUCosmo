@@ -41,10 +41,12 @@ def stable_cache_key() -> bool:
         return getattr(_ck, "_gpucosmo_stable", False)
 
     def _hash_accelerator_config(hash_obj, accelerators):
+        # an ndarray of devices up to JAX 0.12.1, a DeviceList (iterable, no ``.flat``) from 0.12.2
+        devices = list(getattr(accelerators, "flat", accelerators))
         parts = [f"{d.platform}|{getattr(d, 'device_kind', '')}|{getattr(d, 'compute_capability', '')}|"
-                 f"{getattr(d, 'core_count', '')}" for d in accelerators.flat]
+                 f"{getattr(d, 'core_count', '')}" for d in devices]
         try:
-            parts.append(str(next(iter(accelerators.flat)).client.platform_version))
+            parts.append(str(devices[0].client.platform_version))
         except Exception:  # noqa: BLE001
             pass
         hash_obj.update(("gpucosmo-accelerators:" + ";".join(parts)).encode())
