@@ -3,7 +3,7 @@
 #   GitHub-hosted (ubuntu-latest), any event, including pull requests from forks:
 #     changes, lint, docs, unit tests on CPU without data products (Python 3.11 and 3.13)
 #   self-hosted "gpucosmo-laptop" (GPU, the data products), trusted code only — pushes to main,
-#   the nightly schedule and manual runs (only collaborators with write access can start those):
+#   the weekly schedule and manual runs (only collaborators with write access can start those):
 #     unit tests with data (Python 3.13, CPU) and the slow tests (GPU)
 #
 # Pull-request code never runs on the self-hosted runner: on a public repository anyone can open
@@ -12,7 +12,7 @@
 # a manual run ( gh workflow run testing-and-coverage.yml --ref <branch> ), or merge it.
 #
 # "changes" sorts the files a pull request or push changes (.github/ci/changed_paths.sh): a change
-# that only touches documentation (docs/, *.md, *.rst) runs lint and docs. The nightly schedule
+# that only touches documentation (docs/, *.md, *.rst) runs lint and docs. The weekly schedule
 # and manual runs run everything. Jobs are skipped with ``if:`` rather than the whole workflow with
 # ``paths:``: skipped jobs count as passed, so required checks (if branch protection is added) do
 # not stay pending.
@@ -24,7 +24,7 @@ on:
   pull_request:
     branches: [ main ]
   schedule:
-    - cron: "0 7 * * *"  # 03:00 EDT
+    - cron: "0 7 * * 1"  # Mondays, 03:00 EDT
   workflow_dispatch:
 
 concurrency:
