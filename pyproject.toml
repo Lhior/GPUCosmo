@@ -71,7 +71,8 @@ test = [
     "pytest-cov",
     "pytest-timeout",
     "GPUCosmo[cobaya,ia]",
-    "camb>=2.0.0",
+    # 2.1.0 changed HMcode with massive neutrinos (by up to 8e-4 at 0.6 eV); hmcode2020_jax follows 2.0
+    "camb>=2.0.0,<2.1",
     "pyccl",  # reference for the CCL-syntax JAX API tests
 ]
 dev = [
